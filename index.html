@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TASK://DISPENSER</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
+
+  :root{
+    --bg: #100e0b;
+    --paper: #efe8d8;
+    --paper-dim: #cfc7b4;
+    --ink: #1b1712;
+    --amber: #ffb000;
+    --amber-dim: #a87a1c;
+    --wire: #3a352c;
+    --green: #4caf7d;
+    --red: #d1553f;
+    --yellow: #d6a13a;
+  }
+
+  *{ box-sizing: border-box; }
+
+  html,body{
+    margin:0; padding:0; min-height:100%;
+    background: var(--bg);
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(255,176,0,0.05), transparent 40%),
+      radial-gradient(circle at 80% 80%, rgba(255,176,0,0.04), transparent 40%);
+    color: var(--ink);
+    font-family: 'IBM Plex Mono', monospace;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    overflow-x:hidden;
+  }
+
+  .rig{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+    padding: 40px 16px 60px;
+    width: 100%;
+    max-width: 560px;
+  }
+
+  .machine-label{
+    color: var(--amber-dim);
+    letter-spacing: 0.35em;
+    font-size: 11px;
+    text-transform: uppercase;
+    display:flex;
+    align-items:center;
+    gap: 10px;
+  }
+  .machine-label::before, .machine-label::after{
+    content:"";
+    height:1px;
+    width: 40px;
+    background: var(--wire);
+  }
+
+  .hidden{ display: none !important; }
+
+  /* --- shared card shell --- */
+  .slot{ width: 100%; perspective: 1200px; }
+
+  .card{
+    position: relative;
+    background: var(--paper);
+    color: var(--ink);
+    width: 100%;
+    padding: 28px 30px 24px;
+    box-shadow: 0 30px 60px -20px rgba(0,0,0,0.7), 0 0 0 1px rgba(0,0,0,0.05);
+    transform-origin: top center;
+    animation: drop 420ms cubic-bezier(.2,.9,.25,1);
+  }
+  .ticket{
+    clip-path: polygon(
+      0% 8px, 4% 0%, 8% 8px, 12% 0%, 16% 8px, 20% 0%, 24% 8px, 28% 0%, 32% 8px, 36% 0%, 40% 8px, 44% 0%, 48% 8px, 52% 0%, 56% 8px, 60% 0%, 64% 8px, 68% 0%, 72% 8px, 76% 0%, 80% 8px, 84% 0%, 88% 8px, 92% 0%, 96% 8px, 100% 0%,
+      100% 100%,
+      96% calc(100% - 8px), 92% 100%, 88% calc(100% - 8px), 84% 100%, 80% calc(100% - 8px), 76% 100%, 72% calc(100% - 8px), 68% 100%, 64% calc(100% - 8px), 60% 100%, 56% calc(100% - 8px), 52% 100%, 48% calc(100% - 8px), 44% 100%, 40% calc(100% - 8px), 36% 100%, 32% calc(100% - 8px), 28% 100%, 24% calc(100% - 8px), 20% 100%, 16% calc(100% - 8px), 12% 100%, 8% calc(100% - 8px), 4% 100%, 0% calc(100% - 8px)
+    );
+  }
+
+  @keyframes drop{
+    0%{ transform: translateY(-24px) rotateX(8deg); opacity: 0; }
+    100%{ transform: translateY(0) rotateX(0); opacity: 1; }
+  }
+
+  /* --- auth card --- */
+  .auth-tabs{
+    display:flex;
+    gap: 6px;
+    margin-bottom: 18px;
+  }
+  .auth-tab{
+    flex:1;
+    text-align:center;
+    padding: 8px 0;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #6b6558;
+    border: 1px solid var(--paper-dim);
+    background: transparent;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .auth-tab.active{
+    background: var(--ink);
+    color: var(--paper);
+    border-color: var(--ink);
+  }
+
+  .field{
+    display:flex;
+    flex-direction:column;
+    gap: 5px;
+    margin-bottom: 14px;
+  }
+  .field label{
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #6b6558;
+  }
+  .field input{
+    font-family: inherit;
+    font-size: 14px;
+    padding: 10px 10px;
+    border: 1px solid var(--paper-dim);
+    background: #fbf8f0;
+    color: var(--ink);
+  }
+  .field input:focus-visible{ outline: 2px solid var(--amber-dim); }
+
+  .error-msg{
+    font-size: 12px;
+    color: var(--red);
+    min-height: 16px;
+    margin-bottom: 8px;
+  }
+
+  .primary-btn{
+    appearance:none; border:none;
+    width: 100%;
+    background: var(--amber);
+    color: #1b1712;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 13px 20px;
+    cursor: pointer;
+    box-shadow: 0 3px 0 var(--amber-dim);
+    transition: transform 90ms ease, box-shadow 90ms ease;
+  }
+  .primary-btn:active{ transform: translateY(3px); box-shadow: none; }
+  .primary-btn:disabled{ opacity: 0.45; cursor: not-allowed; }
+
+  .storage-note{
+    font-size: 10.5px;
+    color: #8b8470;
+    line-height: 1.5;
+    margin-top: 16px;
+    border-top: 1px dashed var(--paper-dim);
+    padding-top: 12px;
+  }
+
+  /* --- ticket head --- */
+  .ticket-head{
+    display:flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 1px dashed var(--paper-dim);
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+  .serial{ font-size: 11px; letter-spacing: 0.1em; color: #6b6558; }
+  .serial b{ color: var(--ink); }
+
+  .stamp{
+    border: 2px solid;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    transform: rotate(-4deg);
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  .stamp.EASY{ color: var(--green); border-color: var(--green); }
+  .stamp.MEDIUM{ color: var(--yellow); border-color: var(--yellow); }
+  .stamp.HARD{ color: var(--red); border-color: var(--red); }
+  .stamp.PENDING{ color: var(--amber-dim); border-color: var(--amber-dim); }
+  .stamp.DONE{ color: var(--green); border-color: var(--green); }
+
+  .stamp-row{ display:flex; gap: 8px; align-items:flex-start; }
+
+  .eyebrow{
+    font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--amber-dim); margin: 0 0 8px;
+  }
+  .title{ font-size: 21px; font-weight: 700; margin: 0 0 14px; line-height: 1.3; }
+  .brief{ font-size: 14px; line-height: 1.65; color: #2c261c; margin: 0 0 18px; }
+
+  .meta-row{ display:flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+  .tag{
+    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 4px 8px; border: 1px solid var(--paper-dim); color: #55503f;
+  }
+
+  .perf{ height: 0; border-top: 1px dashed var(--paper-dim); margin: 20px -30px 18px; }
+
+  .footer-row{
+    display:flex; justify-content: space-between; align-items: center;
+    font-size: 10px; color: #8b8470; letter-spacing: 0.08em; margin-bottom: 4px;
+  }
+
+  /* --- proof panel --- */
+  .proof-panel{ margin-top: 4px; }
+  .proof-tabs{ display:flex; gap: 6px; margin-bottom: 12px; }
+  .proof-tab{
+    flex:1; text-align:center; padding: 7px 0; font-size: 10.5px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: #6b6558;
+    border: 1px solid var(--paper-dim); background: transparent; cursor: pointer;
+    font-family: inherit;
+  }
+  .proof-tab.active{ background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
+  .proof-input-wrap{ margin-bottom: 12px; }
+  .proof-input-wrap input[type="url"]{
+    width:100%; font-family: inherit; font-size: 13px; padding: 10px;
+    border: 1px solid var(--paper-dim); background: #fbf8f0; color: var(--ink);
+  }
+  .proof-input-wrap input[type="file"]{
+    width:100%; font-family: inherit; font-size: 12px; color: #55503f;
+  }
+
+  .done-note{
+    font-size: 12.5px; color: var(--green); font-weight: 600;
+    display:flex; align-items:center; gap: 6px;
+  }
+
+  /* --- lever + status --- */
+  .lever-wrap{ display:flex; align-items:center; gap: 14px; flex-wrap: wrap; justify-content:center; }
+  .lever{
+    appearance: none; border: none; background: var(--amber); color: #1b1712;
+    font-family: 'IBM Plex Mono', monospace; font-weight: 700; font-size: 13px;
+    letter-spacing: 0.14em; text-transform: uppercase; padding: 16px 30px; cursor: pointer;
+    box-shadow: 0 3px 0 var(--amber-dim), 0 12px 24px -8px rgba(255,176,0,0.3);
+    transition: transform 90ms ease, box-shadow 90ms ease;
+  }
+  .lever:active{ transform: translateY(3px); box-shadow: 0 0 0 var(--amber-dim), 0 6px 14px -6px rgba(255,176,0,0.3); }
+  .lever:disabled{ opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+  .lever:focus-visible{ outline: 2px solid #fff; outline-offset: 3px; }
+  .lever.ghost{
+    background: transparent; color: var(--paper-dim); box-shadow: none;
+    border: 1px solid var(--wire); padding: 8px 16px; font-size: 11px;
+  }
+
+  .count{ font-size: 11px; color: #6b6558; letter-spacing: 0.08em; }
+  .count b{ color: var(--paper); }
+
+  .topbar{
+    width: 100%; display:flex; justify-content: space-between; align-items:center;
+    font-size: 11px; color: var(--paper-dim); letter-spacing: 0.08em;
+  }
+  .topbar b{ color: var(--amber); }
+
+  .history{ width: 100%; }
+  .history h2{
+    font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--amber-dim); margin: 0 0 8px; font-weight: 600;
+  }
+  .history ul{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .history li{
+    font-size: 11.5px; color: var(--paper-dim); border-left: 2px solid var(--wire);
+    padding: 6px 10px; display:flex; justify-content: space-between; gap: 10px;
+  }
+  .history li span:last-child{ color: #6b6558; white-space:nowrap; }
+
+  @media (max-width: 480px){
+    .card{ padding: 22px 18px 20px; }
+    .ticket-head{ flex-direction: column; gap: 10px; }
+    .title{ font-size: 18px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .card{ animation: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="rig">
+  <div class="machine-label">Task Dispenser · Unit 07</div>
+
+  <!-- AUTH VIEW -->
+  <div id="auth-view" class="slot">
+    <div class="card">
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login" type="button">Log In</button>
+        <button class="auth-tab" id="tab-register" type="button">Register</button>
+      </div>
+
+      <div class="field">
+        <label for="auth-username">Username</label>
+        <input id="auth-username" type="text" autocomplete="username" placeholder="e.g. code_ninja">
+      </div>
+      <div class="field">
+        <label for="auth-password">Password</label>
+        <input id="auth-password" type="password" autocomplete="current-password" placeholder="••••••••">
+      </div>
+
+      <div class="error-msg" id="auth-error"></div>
+      <button class="primary-btn" id="auth-submit">Log In</button>
+
+      <p class="storage-note">
+        Accounts and progress are stored using this page's shared storage, so they persist across visits —
+        but that storage is technically readable by anyone else using this page. Don't reuse a real password here.
+      </p>
+    </div>
+  </div>
+
+  <!-- MAIN VIEW -->
+  <div id="main-view" class="hidden" style="width:100%; display:flex; flex-direction:column; align-items:center; gap:18px;">
+
+    <div class="topbar">
+      <span>Logged in as <b id="who">-</b></span>
+      <span style="display:flex; gap:8px;">
+        <button class="lever ghost" id="logout-btn" type="button">Log Out</button>
+        <button class="lever ghost" id="delete-account-btn" type="button" style="color:var(--red); border-color:var(--red);">Delete Account</button>
+      </span>
+    </div>
+
+    <div class="slot">
+      <div class="card ticket" id="ticket">
+        <div class="ticket-head">
+          <div class="serial">TICKET <b id="serial">#000000</b><br>ISSUED <span id="stamp-time"></span></div>
+          <div class="stamp-row">
+            <div class="stamp" id="difficulty">EASY</div>
+            <div class="stamp PENDING" id="status-stamp">PENDING</div>
+          </div>
+        </div>
+
+        <p class="eyebrow" id="category">category</p>
+        <h1 class="title" id="title">Loading task...</h1>
+        <p class="brief" id="brief"></p>
+
+        <div class="meta-row" id="tags"></div>
+
+        <div class="perf"></div>
+
+        <div class="proof-panel" id="proof-panel">
+          <div class="proof-tabs">
+            <button class="proof-tab active" id="proof-tab-file" type="button">Upload File</button>
+            <button class="proof-tab" id="proof-tab-url" type="button">Paste URL</button>
+          </div>
+          <div class="proof-input-wrap" id="proof-file-wrap">
+            <input type="file" id="proof-file">
+          </div>
+          <div class="proof-input-wrap hidden" id="proof-url-wrap">
+            <input type="url" id="proof-url" placeholder="https://your-solution-link.com">
+          </div>
+          <button class="primary-btn" id="submit-proof">Mark Task Done</button>
+        </div>
+
+        <div class="done-note hidden" id="done-note">✓ Submitted — nice work.</div>
+
+        <div class="perf"></div>
+        <div class="footer-row">
+          <span>VALID FOR ONE (1) ATTEMPT</span>
+          <span id="pulled-count">PULL 1</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="lever-wrap">
+      <button class="lever" id="pull">Pull Next Task ↺</button>
+      <span class="count">Tasks completed: <b id="counter">0</b></span>
+    </div>
+
+    <div class="history">
+      <h2>Recent Completions</h2>
+      <ul id="history-list"></ul>
+    </div>
+  </div>
+</div>
+
+<script>
+  const tasks = [
+    { cat: "Arrays", diff: "EASY", title: "Find the Missing Number", brief: "Given an array containing n distinct numbers taken from 0 to n, find the one number missing from the range.", tags: ["math", "loops"] },
+    { cat: "Strings", diff: "EASY", title: "Reverse Every Word", brief: "Given a sentence, reverse the letters of every word in place while keeping word order and spacing intact.", tags: ["strings", "two-pointer"] },
+    { cat: "Strings", diff: "EASY", title: "Valid Palindrome Check", brief: "Write a function that checks whether a string reads the same forwards and backwards, ignoring case and punctuation.", tags: ["strings"] },
+    { cat: "Arrays", diff: "EASY", title: "Two Sum", brief: "Given an array of integers and a target, return the indices of the two numbers that add up to the target.", tags: ["hashmap"] },
+    { cat: "Recursion", diff: "MEDIUM", title: "Flatten Nested Arrays", brief: "Write a recursive function that flattens an arbitrarily nested array into a single flat array.", tags: ["recursion", "arrays"] },
+    { cat: "Data Structures", diff: "MEDIUM", title: "Implement a Queue with Two Stacks", brief: "Build a queue (FIFO) using only two stack instances and standard stack operations.", tags: ["stacks", "queues"] },
+    { cat: "Graphs", diff: "HARD", title: "Detect a Cycle in a Directed Graph", brief: "Given a directed graph as an adjacency list, determine whether it contains a cycle.", tags: ["graphs", "dfs"] },
+    { cat: "Dynamic Programming", diff: "HARD", title: "Longest Increasing Subsequence", brief: "Given an array of integers, find the length of the longest strictly increasing subsequence.", tags: ["dp"] },
+    { cat: "Trees", diff: "MEDIUM", title: "Lowest Common Ancestor", brief: "Given a binary tree and two nodes, find their lowest common ancestor without using extra parent pointers.", tags: ["trees", "recursion"] },
+    { cat: "Strings", diff: "MEDIUM", title: "Longest Substring Without Repeats", brief: "Find the length of the longest substring in a given string that contains no repeating characters.", tags: ["sliding-window"] },
+    { cat: "Arrays", diff: "MEDIUM", title: "Rotate an Array In Place", brief: "Rotate an array to the right by k steps, using only O(1) extra space.", tags: ["arrays", "in-place"] },
+    { cat: "Math", diff: "EASY", title: "FizzBuzz Variant", brief: "Print numbers 1 to n, but for multiples of 3 print 'Fizz', multiples of 5 print 'Buzz', and multiples of both print 'FizzBuzz'.", tags: ["basics"] },
+    { cat: "Linked Lists", diff: "MEDIUM", title: "Detect a Cycle", brief: "Given the head of a linked list, determine if it contains a cycle using O(1) extra memory.", tags: ["linked-list", "two-pointer"] },
+    { cat: "Linked Lists", diff: "EASY", title: "Reverse a Singly Linked List", brief: "Reverse a singly linked list in place and return the new head.", tags: ["linked-list"] },
+    { cat: "Sorting", diff: "MEDIUM", title: "Merge Intervals", brief: "Given a collection of intervals, merge all overlapping intervals and return the result sorted.", tags: ["sorting", "arrays"] },
+    { cat: "Bit Manipulation", diff: "EASY", title: "Count Set Bits", brief: "Write a function that counts the number of 1 bits in the binary representation of an integer.", tags: ["bit-ops"] },
+    { cat: "Dynamic Programming", diff: "MEDIUM", title: "Coin Change", brief: "Given coin denominations and a target amount, find the fewest number of coins needed to make that amount.", tags: ["dp", "greedy"] },
+    { cat: "Graphs", diff: "MEDIUM", title: "Number of Islands", brief: "Given a 2D grid of land and water, count the number of distinct islands (connected land regions).", tags: ["graphs", "bfs"] },
+    { cat: "Stacks", diff: "EASY", title: "Valid Parentheses", brief: "Given a string of brackets, determine if every opening bracket has a matching, correctly-ordered closing bracket.", tags: ["stacks"] },
+    { cat: "Heaps", diff: "HARD", title: "Merge K Sorted Lists", brief: "Merge k sorted linked lists into one sorted linked list, using a min-heap for efficiency.", tags: ["heaps", "linked-list"] },
+    { cat: "Backtracking", diff: "HARD", title: "N-Queens", brief: "Place n queens on an n×n chessboard so that no two queens attack each other. Return all distinct solutions.", tags: ["backtracking"] },
+    { cat: "Strings", diff: "HARD", title: "Regular Expression Matching", brief: "Implement regular expression matching supporting '.' and '*' from scratch, without using a regex engine.", tags: ["dp", "strings"] },
+    { cat: "Arrays", diff: "MEDIUM", title: "Product of Array Except Self", brief: "Given an array, return an array where each element is the product of all other elements, without using division.", tags: ["arrays"] },
+    { cat: "Trees", diff: "EASY", title: "Maximum Depth of a Binary Tree", brief: "Given the root of a binary tree, return its maximum depth (number of nodes along the longest path).", tags: ["trees"] },
+    { cat: "Design", diff: "MEDIUM", title: "LRU Cache", brief: "Design and implement a Least Recently Used cache with O(1) get and put operations.", tags: ["design", "hashmap"] },
+    { cat: "Math", diff: "EASY", title: "Check for Prime", brief: "Write an efficient function to check whether a given number is prime.", tags: ["math"] },
+    { cat: "Greedy", diff: "MEDIUM", title: "Jump Game", brief: "Given an array where each element represents your max jump length, determine if you can reach the last index.", tags: ["greedy", "arrays"] },
+    { cat: "Sliding Window", diff: "MEDIUM", title: "Minimum Window Substring", brief: "Given two strings s and t, find the smallest substring of s that contains all characters of t.", tags: ["sliding-window", "hashmap"] },
+    { cat: "Recursion", diff: "EASY", title: "Power Function", brief: "Implement a function that computes x raised to the power n in better than O(n) time.", tags: ["recursion", "math"] },
+    { cat: "Tries", diff: "HARD", title: "Implement a Trie", brief: "Build a trie (prefix tree) supporting insert, search, and startsWith operations.", tags: ["tries"] }
+  ];
+
+  // ---------- storage helpers (with in-memory fallback) ----------
+  const memoryFallback = {};
+  const hasStorage = typeof window !== 'undefined' && !!window.storage;
+
+  async function storeGet(key){
+    if (!hasStorage) return memoryFallback[key] ?? null;
+    try {
+      const res = await window.storage.get(key, true);
+      return res ? res.value : null;
+    } catch (e) { return null; }
+  }
+  async function storeSet(key, value){
+    if (!hasStorage) { memoryFallback[key] = value; return; }
+    try { await window.storage.set(key, value, true); } catch (e) { /* ignore */ }
+  }
+  async function storeDelete(key){
+    if (!hasStorage) { delete memoryFallback[key]; return; }
+    try { await window.storage.delete(key, true); } catch (e) { /* ignore */ }
+  }
+
+  function hash(str){
+    let h = 5381;
+    for (let i = 0; i < str.length; i++) h = ((h << 5) + h) + str.charCodeAt(i);
+    return (h >>> 0).toString(16);
+  }
+
+  async function getUsers(){
+    const raw = await storeGet('users');
+    return raw ? JSON.parse(raw) : {};
+  }
+  async function saveUsers(users){
+    await storeSet('users', JSON.stringify(users));
+  }
+  async function getProgress(username){
+    const raw = await storeGet('progress:' + username);
+    return raw ? JSON.parse(raw) : { completed: [], current: null, pulls: 0 };
+  }
+  async function saveProgress(username, progress){
+    await storeSet('progress:' + username, JSON.stringify(progress));
+  }
+
+  // ---------- state ----------
+  let currentUser = null;
+  let progress = null;
+  let authMode = 'login';
+  let proofMode = 'file';
+  let lastIndex = -1;
+
+  // ---------- element refs ----------
+  const el = {
+    authView: document.getElementById('auth-view'),
+    mainView: document.getElementById('main-view'),
+    tabLogin: document.getElementById('tab-login'),
+    tabRegister: document.getElementById('tab-register'),
+    username: document.getElementById('auth-username'),
+    password: document.getElementById('auth-password'),
+    authError: document.getElementById('auth-error'),
+    authSubmit: document.getElementById('auth-submit'),
+    who: document.getElementById('who'),
+    logoutBtn: document.getElementById('logout-btn'),
+    deleteAccountBtn: document.getElementById('delete-account-btn'),
+    ticket: document.getElementById('ticket'),
+    serial: document.getElementById('serial'),
+    stampTime: document.getElementById('stamp-time'),
+    difficulty: document.getElementById('difficulty'),
+    statusStamp: document.getElementById('status-stamp'),
+    category: document.getElementById('category'),
+    title: document.getElementById('title'),
+    brief: document.getElementById('brief'),
+    tags: document.getElementById('tags'),
+    pulledCount: document.getElementById('pulled-count'),
+    counter: document.getElementById('counter'),
+    pull: document.getElementById('pull'),
+    proofPanel: document.getElementById('proof-panel'),
+    proofTabFile: document.getElementById('proof-tab-file'),
+    proofTabUrl: document.getElementById('proof-tab-url'),
+    proofFileWrap: document.getElementById('proof-file-wrap'),
+    proofUrlWrap: document.getElementById('proof-url-wrap'),
+    proofFile: document.getElementById('proof-file'),
+    proofUrl: document.getElementById('proof-url'),
+    submitProof: document.getElementById('submit-proof'),
+    doneNote: document.getElementById('done-note'),
+    historyList: document.getElementById('history-list')
+  };
+
+  // ---------- auth tab switching ----------
+  el.tabLogin.addEventListener('click', () => setAuthMode('login'));
+  el.tabRegister.addEventListener('click', () => setAuthMode('register'));
+
+  function setAuthMode(mode){
+    authMode = mode;
+    el.tabLogin.classList.toggle('active', mode === 'login');
+    el.tabRegister.classList.toggle('active', mode === 'register');
+    el.authSubmit.textContent = mode === 'login' ? 'Log In' : 'Create Account';
+    el.authError.textContent = '';
+  }
+
+  el.authSubmit.addEventListener('click', async () => {
+    const username = el.username.value.trim();
+    const password = el.password.value;
+    el.authError.textContent = '';
+
+    if (!username || !password){
+      el.authError.textContent = 'Enter a username and password.';
+      return;
+    }
+
+    el.authSubmit.disabled = true;
+    const users = await getUsers();
+
+    if (authMode === 'register'){
+      if (users[username]){
+        el.authError.textContent = 'That username is taken.';
+        el.authSubmit.disabled = false;
+        return;
+      }
+      users[username] = { passHash: hash(password), createdAt: Date.now() };
+      await saveUsers(users);
+      await loginAs(username);
+    } else {
+      const record = users[username];
+      if (!record || record.passHash !== hash(password)){
+        el.authError.textContent = 'Incorrect username or password.';
+        el.authSubmit.disabled = false;
+        return;
+      }
+      await loginAs(username);
+    }
+    el.authSubmit.disabled = false;
+  });
+
+  async function loginAs(username){
+    currentUser = username;
+    progress = await getProgress(username);
+    el.who.textContent = username;
+    el.authView.classList.add('hidden');
+    el.mainView.classList.remove('hidden');
+    el.password.value = '';
+
+    if (progress.current && !progress.current.done){
+      renderCurrentTask(progress.current, false);
+      showProofPanel();
+    } else {
+      await pullNewTask();
+    }
+    renderHistory();
+    el.counter.textContent = progress.completed.length;
+  }
+
+  el.logoutBtn.addEventListener('click', () => {
+    currentUser = null;
+    progress = null;
+    el.mainView.classList.add('hidden');
+    el.authView.classList.remove('hidden');
+    el.username.value = '';
+    el.authError.textContent = '';
+  });
+
+  el.deleteAccountBtn.addEventListener('click', async () => {
+    if (!currentUser) return;
+    const sure = confirm('Delete the account "' + currentUser + '" and all its progress? This cannot be undone.');
+    if (!sure) return;
+
+    const users = await getUsers();
+    delete users[currentUser];
+    await saveUsers(users);
+    await storeDelete('progress:' + currentUser);
+
+    currentUser = null;
+    progress = null;
+    el.mainView.classList.add('hidden');
+    el.authView.classList.remove('hidden');
+    el.username.value = '';
+    el.password.value = '';
+    el.authError.textContent = 'Account deleted.';
+    setAuthMode('login');
+  });
+
+  // ---------- proof tab switching ----------
+  el.proofTabFile.addEventListener('click', () => setProofMode('file'));
+  el.proofTabUrl.addEventListener('click', () => setProofMode('url'));
+
+  function setProofMode(mode){
+    proofMode = mode;
+    el.proofTabFile.classList.toggle('active', mode === 'file');
+    el.proofTabUrl.classList.toggle('active', mode === 'url');
+    el.proofFileWrap.classList.toggle('hidden', mode !== 'file');
+    el.proofUrlWrap.classList.toggle('hidden', mode !== 'url');
+  }
+
+  function randomSerial(){
+    return '#' + Math.floor(100000 + Math.random() * 900000);
+  }
+
+  function pickTaskIndex(){
+    if (tasks.length === 1) return 0;
+    let idx;
+    do { idx = Math.floor(Math.random() * tasks.length); }
+    while (idx === lastIndex);
+    lastIndex = idx;
+    return idx;
+  }
+
+  function showProofPanel(){
+    el.proofPanel.classList.remove('hidden');
+    el.doneNote.classList.add('hidden');
+    el.pull.disabled = true;
+    el.statusStamp.textContent = 'PENDING';
+    el.statusStamp.className = 'stamp PENDING';
+    el.proofFile.value = '';
+    el.proofUrl.value = '';
+    setProofMode('file');
+  }
+
+  function showDoneState(){
+    el.proofPanel.classList.add('hidden');
+    el.doneNote.classList.remove('hidden');
+    el.pull.disabled = false;
+    el.statusStamp.textContent = 'DONE';
+    el.statusStamp.className = 'stamp DONE';
+  }
+
+  function renderCurrentTask(taskRecord, animate){
+    el.serial.textContent = taskRecord.serial;
+    el.stampTime.textContent = taskRecord.time;
+    el.difficulty.textContent = taskRecord.diff;
+    el.difficulty.className = 'stamp ' + taskRecord.diff;
+    el.category.textContent = taskRecord.cat;
+    el.title.textContent = taskRecord.title;
+    el.brief.textContent = taskRecord.brief;
+    el.tags.innerHTML = taskRecord.tags.map(t => '<span class="tag">' + t + '</span>').join('');
+    el.pulledCount.textContent = 'PULL ' + progress.pulls;
+
+    if (taskRecord.done){
+      showDoneState();
+    }
+
+    if (animate){
+      el.ticket.style.animation = 'none';
+      void el.ticket.offsetWidth;
+      el.ticket.style.animation = '';
+    }
+  }
+
+  async function pullNewTask(){
+    const idx = pickTaskIndex();
+    const t = tasks[idx];
+    progress.pulls = (progress.pulls || 0) + 1;
+
+    progress.current = {
+      cat: t.cat, diff: t.diff, title: t.title, brief: t.brief, tags: t.tags,
+      serial: randomSerial(),
+      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      done: false
+    };
+
+    renderCurrentTask(progress.current, true);
+    showProofPanel();
+    await saveProgress(currentUser, progress);
+  }
+
+  el.pull.addEventListener('click', async () => {
+    if (!currentUser || el.pull.disabled) return;
+    await pullNewTask();
+  });
+
+  el.submitProof.addEventListener('click', async () => {
+    if (!currentUser || !progress.current) return;
+
+    let proofValue = '';
+    let proofType = proofMode;
+
+    if (proofMode === 'file'){
+      const f = el.proofFile.files && el.proofFile.files[0];
+      if (!f){
+        alert('Choose a file first, or switch to Paste URL.');
+        return;
+      }
+      proofValue = f.name;
+    } else {
+      const url = el.proofUrl.value.trim();
+      if (!url){
+        alert('Paste a URL first, or switch to Upload File.');
+        return;
+      }
+      proofValue = url;
+    }
+
+    progress.current.done = true;
+    progress.current.proofType = proofType;
+    progress.current.proofValue = proofValue;
+    progress.current.completedAt = Date.now();
+
+    progress.completed.unshift({
+      title: progress.current.title,
+      diff: progress.current.diff,
+      proofType, proofValue,
+      completedAt: progress.current.completedAt
+    });
+    if (progress.completed.length > 20) progress.completed.length = 20;
+
+    await saveProgress(currentUser, progress);
+
+    showDoneState();
+    el.counter.textContent = progress.completed.length;
+    renderHistory();
+  });
+
+  function renderHistory(){
+    if (!progress.completed.length){
+      el.historyList.innerHTML = '<li><span>No completed tasks yet.</span></li>';
+      return;
+    }
+    el.historyList.innerHTML = progress.completed.slice(0, 6).map(item => {
+      const d = new Date(item.completedAt);
+      const when = d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+      const proofLabel = item.proofType === 'url' ? 'link' : 'file';
+      return '<li><span>' + item.title + ' (' + item.diff + ')</span><span>' + when + ' · ' + proofLabel + '</span></li>';
+    }).join('');
+  }
+
+  setAuthMode('login');
+</script>
+
+</body>
+</html>
