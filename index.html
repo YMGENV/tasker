@@ -303,26 +303,21 @@
   <!-- AUTH VIEW -->
   <div id="auth-view" class="slot">
     <div class="card">
-      <div class="auth-tabs">
-        <button class="auth-tab active" id="tab-login" type="button">Log In</button>
-        <button class="auth-tab" id="tab-register" type="button">Register</button>
-      </div>
+      <p class="eyebrow" style="margin-bottom:16px;">Sign In</p>
 
       <div class="field">
-        <label for="auth-username">Username</label>
-        <input id="auth-username" type="text" autocomplete="username" placeholder="e.g. code_ninja">
-      </div>
-      <div class="field">
-        <label for="auth-password">Password</label>
-        <input id="auth-password" type="password" autocomplete="current-password" placeholder="••••••••">
+        <label for="auth-username">Name or Email</label>
+        <input id="auth-username" type="text" autocomplete="username" placeholder="e.g. jane@example.com">
       </div>
 
       <div class="error-msg" id="auth-error"></div>
-      <button class="primary-btn" id="auth-submit">Log In</button>
+      <button class="primary-btn" id="auth-submit">Sign In</button>
 
       <p class="storage-note">
-        Accounts and progress are stored using this page's shared storage, so they persist across visits —
-        but that storage is technically readable by anyone else using this page. Don't reuse a real password here.
+        Your identity here is just this name/email — there's no password check. Sign in with the same
+        name later (even after refreshing or closing the tab) and your task history will be waiting.
+        Data is stored using this page's shared storage, which is technically readable by anyone else
+        using this page — so don't use anything sensitive as your name.
       </p>
     </div>
   </div>
@@ -426,30 +421,37 @@
     { cat: "Tries", diff: "HARD", title: "Implement a Trie", brief: "Build a trie (prefix tree) supporting insert, search, and startsWith operations.", tags: ["tries"] }
   ];
 
-  // ---------- storage helpers (with in-memory fallback) ----------
-  const memoryFallback = {};
-  const hasStorage = typeof window !== 'undefined' && !!window.storage;
+  // ---------- storage helpers (real persistence via localStorage) ----------
+  // This app is hosted on a regular site (not a Claude.ai artifact), so we
+  // use the browser's own localStorage, which survives refreshes and closing
+  // the tab. Everything is namespaced under "taskdispenser:" to avoid clashing
+  // with anything else on the page.
+  const NS = 'taskdispenser:';
+  const hasStorage = typeof window !== 'undefined' && !!window.localStorage;
 
   async function storeGet(key){
-    if (!hasStorage) return memoryFallback[key] ?? null;
+    if (!hasStorage) return null;
     try {
-      const res = await window.storage.get(key, true);
-      return res ? res.value : null;
-    } catch (e) { return null; }
+      const v = window.localStorage.getItem(NS + key);
+      return v === null ? null : v;
+    } catch (e) {
+      console.warn('storage get failed for', key, e);
+      return null;
+    }
   }
   async function storeSet(key, value){
-    if (!hasStorage) { memoryFallback[key] = value; return; }
-    try { await window.storage.set(key, value, true); } catch (e) { /* ignore */ }
+    if (!hasStorage) return false;
+    try {
+      window.localStorage.setItem(NS + key, value);
+      return true;
+    } catch (e) {
+      console.warn('storage set failed for', key, e);
+      return false;
+    }
   }
   async function storeDelete(key){
-    if (!hasStorage) { delete memoryFallback[key]; return; }
-    try { await window.storage.delete(key, true); } catch (e) { /* ignore */ }
-  }
-
-  function hash(str){
-    let h = 5381;
-    for (let i = 0; i < str.length; i++) h = ((h << 5) + h) + str.charCodeAt(i);
-    return (h >>> 0).toString(16);
+    if (!hasStorage) return;
+    try { window.localStorage.removeItem(NS + key); } catch (e) { /* ignore */ }
   }
 
   async function getUsers(){
@@ -457,20 +459,30 @@
     return raw ? JSON.parse(raw) : {};
   }
   async function saveUsers(users){
-    await storeSet('users', JSON.stringify(users));
+    return storeSet('users', JSON.stringify(users));
   }
   async function getProgress(username){
     const raw = await storeGet('progress:' + username);
     return raw ? JSON.parse(raw) : { completed: [], current: null, pulls: 0 };
   }
   async function saveProgress(username, progress){
-    await storeSet('progress:' + username, JSON.stringify(progress));
+    return storeSet('progress:' + username, JSON.stringify(progress));
+  }
+
+  // session = which account THIS browser is currently signed into.
+  async function saveSession(username){
+    return storeSet('session', username);
+  }
+  async function getSession(){
+    return storeGet('session');
+  }
+  async function clearSession(){
+    return storeDelete('session');
   }
 
   // ---------- state ----------
   let currentUser = null;
   let progress = null;
-  let authMode = 'login';
   let proofMode = 'file';
   let lastIndex = -1;
 
@@ -478,10 +490,7 @@
   const el = {
     authView: document.getElementById('auth-view'),
     mainView: document.getElementById('main-view'),
-    tabLogin: document.getElementById('tab-login'),
-    tabRegister: document.getElementById('tab-register'),
     username: document.getElementById('auth-username'),
-    password: document.getElementById('auth-password'),
     authError: document.getElementById('auth-error'),
     authSubmit: document.getElementById('auth-submit'),
     who: document.getElementById('who'),
@@ -511,59 +520,43 @@
     historyList: document.getElementById('history-list')
   };
 
-  // ---------- auth tab switching ----------
-  el.tabLogin.addEventListener('click', () => setAuthMode('login'));
-  el.tabRegister.addEventListener('click', () => setAuthMode('register'));
-
-  function setAuthMode(mode){
-    authMode = mode;
-    el.tabLogin.classList.toggle('active', mode === 'login');
-    el.tabRegister.classList.toggle('active', mode === 'register');
-    el.authSubmit.textContent = mode === 'login' ? 'Log In' : 'Create Account';
-    el.authError.textContent = '';
-  }
-
   el.authSubmit.addEventListener('click', async () => {
     const username = el.username.value.trim();
-    const password = el.password.value;
     el.authError.textContent = '';
 
-    if (!username || !password){
-      el.authError.textContent = 'Enter a username and password.';
+    if (!username){
+      el.authError.textContent = 'Enter a name or email.';
       return;
     }
 
     el.authSubmit.disabled = true;
-    const users = await getUsers();
+    el.authSubmit.textContent = 'Signing in…';
 
-    if (authMode === 'register'){
-      if (users[username]){
-        el.authError.textContent = 'That username is taken.';
+    const users = await getUsers();
+    if (!users[username]){
+      users[username] = { createdAt: Date.now() };
+      const ok = await saveUsers(users);
+      if (!ok){
+        el.authError.textContent = "Couldn't reach storage — check your connection and try again.";
         el.authSubmit.disabled = false;
+        el.authSubmit.textContent = 'Sign In';
         return;
       }
-      users[username] = { passHash: hash(password), createdAt: Date.now() };
-      await saveUsers(users);
-      await loginAs(username);
-    } else {
-      const record = users[username];
-      if (!record || record.passHash !== hash(password)){
-        el.authError.textContent = 'Incorrect username or password.';
-        el.authSubmit.disabled = false;
-        return;
-      }
-      await loginAs(username);
     }
+
+    await loginAs(username);
     el.authSubmit.disabled = false;
+    el.authSubmit.textContent = 'Sign In';
   });
 
   async function loginAs(username){
     currentUser = username;
     progress = await getProgress(username);
+    await saveSession(username);
+
     el.who.textContent = username;
     el.authView.classList.add('hidden');
     el.mainView.classList.remove('hidden');
-    el.password.value = '';
 
     if (progress.current && !progress.current.done){
       renderCurrentTask(progress.current, false);
@@ -575,7 +568,8 @@
     el.counter.textContent = progress.completed.length;
   }
 
-  el.logoutBtn.addEventListener('click', () => {
+  el.logoutBtn.addEventListener('click', async () => {
+    await clearSession();
     currentUser = null;
     progress = null;
     el.mainView.classList.add('hidden');
@@ -593,20 +587,20 @@
     delete users[currentUser];
     await saveUsers(users);
     await storeDelete('progress:' + currentUser);
+    await clearSession();
 
     currentUser = null;
     progress = null;
     el.mainView.classList.add('hidden');
     el.authView.classList.remove('hidden');
     el.username.value = '';
-    el.password.value = '';
     el.authError.textContent = 'Account deleted.';
-    setAuthMode('login');
   });
 
   // ---------- proof tab switching ----------
   el.proofTabFile.addEventListener('click', () => setProofMode('file'));
   el.proofTabUrl.addEventListener('click', () => setProofMode('url'));
+
 
   function setProofMode(mode){
     proofMode = mode;
@@ -747,7 +741,26 @@
     }).join('');
   }
 
-  setAuthMode('login');
+  // ---------- init: restore session on page load/refresh ----------
+  async function init(){
+    if (!hasStorage){
+      el.authError.textContent = "This browser doesn't support local storage — you'll be signed out on refresh.";
+    }
+    const savedUser = await getSession();
+    if (savedUser){
+      const users = await getUsers();
+      if (users[savedUser]){
+        await loginAs(savedUser);
+        return;
+      }
+      // stale session pointing at a user that no longer exists
+      await clearSession();
+    }
+    el.authView.classList.remove('hidden');
+    el.mainView.classList.add('hidden');
+  }
+
+  init();
 </script>
 
 </body>
